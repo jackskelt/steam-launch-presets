@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Check that the tag matches the plugin version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' millennium.toml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match version $version in millennium.toml"
+            exit 1
+          fi
+
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run test
+
+      - name: Build for production
+        run: |
+          mkdir dist
+          bunx starlight pack --release --of dist
+
+      - name: Publish the release
+        run: gh release create "$GITHUB_REF_NAME" dist/*.star --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
